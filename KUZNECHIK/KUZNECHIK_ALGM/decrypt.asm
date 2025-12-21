@@ -20,10 +20,10 @@ _decrypt proc
 ; +8 - block, +12 - r_keys, +16 - L_table_precalc_inverse, +20 - S_L_table_precalc, +24 - Pi_table_inverse, +28 - result_block
 
     ; Загружаем block в xmm0
-    mov     eax, [ebp + 8]         ; первый параметр: указатель на ct
+    mov     eax, [ebp + 8]         ; указатель на block
     movups  xmm0, [eax]
 
-    ; rk — второй параметр, указываем на последний ключ: rk + 9*16 = rk + 144
+    ; r_keys — второй параметр, указываем на последний ключ: rk + 9*16 = rk + 144
     ; но в Go asm: rk+168(SP) — это rk + 160 + 8? Подождите, в GOARCH=386 смещения включают return address
     ; В оригинале: rk+168(SP) — при $0-176 фрейме: pt+8, rk+24, ret+184 ? rk начинается на 24(SP)
     ; 168 - 24 = 144 ? 144 + 16 = 160 байт ? указывает на ПОСЛЕДНИЙ байт после последнего ключа
@@ -32,8 +32,8 @@ _decrypt proc
     ; Поэтому первый MOVOU (SI) берёт последний ключ после SUBQ $16.
     ; Чтобы проще: устанавливаем SI на rk + 144 (начало 10-го ключа, он же последний)
 
-    mov     esi, [ebp + 12]         ; esi = rk
-    add     esi, 32                 ; esi -> r_keys[9] (последний round key)
+    mov     esi, [ebp + 12]         ; esi = r_keys[0]
+    add     esi, 36                 ; esi -> r_keys[9] (последний round key)
 
     mov     ebx, 1000h              ; ebx = 0x1000 = смещение строки в таблице
 

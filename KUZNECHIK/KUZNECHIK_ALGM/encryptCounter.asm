@@ -46,18 +46,18 @@ encrCounter_loop:
     xor     eax, eax                ; очищаем eax для pextrb
 
     ; Байт 0
-    pextrb  eax, xmm0, 0
-    shl     eax, 4
-    add     eax, edx
-    movups  xmm2, [eax]
+    pextrb  eax, xmm0, 0    ; извлекаем первый байт гаммы
+    shl     eax, 4          ; сдвигаем на 4 бита влево
+    add     eax, edx        ;
+    movups  xmm2, [eax]     ; извлекаем значение из L_table_precalc
 
     ; Байт 1
     add     edx, ebx
-    pextrb  eax, xmm0, 1
-    shl     eax, 4
-    add     eax, edx
-    movups  xmm3, [eax]
-    pxor    xmm2, xmm3
+    pextrb  eax, xmm0, 1    ; извлекаем второй байт гаммы
+    shl     eax, 4          ; сдвигаем на 4 бита влево
+    add     eax, edx        ; 
+    movups  xmm3, [eax]     ; извлекаем значение из L_table_precalc
+    pxor    xmm2, xmm3      ; XORим его с предыдущим значением из L_table_precalc
 
     ; Байт 2
     add     edx, ebx

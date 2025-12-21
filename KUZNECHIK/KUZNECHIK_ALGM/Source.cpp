@@ -11,8 +11,11 @@
 #include <windows.h>
 #include <random>
 #include <fcntl.h>
-#include <io.h>
+#include <io.h> 
 #include <thread>
+#include <cstdint>
+#include <iostream>
+#include <iomanip>
 
 const int BLOCK_SIZE = 16;
 
@@ -54,11 +57,11 @@ extern "C" {
         uint8_t L_S_table_precalc[BLOCK_SIZE][BLOCK_SIZE * BLOCK_SIZE][BLOCK_SIZE],
         uint8_t result_block[BLOCK_SIZE]);
     void decrypt(uint8_t block[BLOCK_SIZE],
-        std::array<std::array<uint8_t, BLOCK_SIZE>, 10> r_keys,
+        uint8_t r_keys[10][BLOCK_SIZE],
         uint8_t L_table_precalc_inverse[BLOCK_SIZE][BLOCK_SIZE * BLOCK_SIZE][BLOCK_SIZE],
         uint8_t S_L_table_precalc[BLOCK_SIZE][BLOCK_SIZE * BLOCK_SIZE][BLOCK_SIZE],
         uint8_t Pi_table_inverse[BLOCK_SIZE * BLOCK_SIZE],
-        std::array<uint8_t, BLOCK_SIZE> result_block);
+        uint8_t result_block[BLOCK_SIZE]);
 }
 
 // таблица нелинейного преобразования
@@ -114,11 +117,21 @@ uint8_t S_L_table_precalc[BLOCK_SIZE][BLOCK_SIZE * BLOCK_SIZE][BLOCK_SIZE];
 // таблица с предварительно вычисленными обратными L-преобразованиями
 uint8_t L_table_precalc_inverse[BLOCK_SIZE][BLOCK_SIZE * BLOCK_SIZE][BLOCK_SIZE];
 
+void test_GOST();
+
+void test_50MB();
+
 // Умножение в GF(2^8) с P(x)=x^8+x^7+x^6+x+1.
 uint8_t GF2_multiply(uint8_t x, uint8_t y);
 
+// R-блок
+std::array<uint8_t, BLOCK_SIZE> R_func(std::array<uint8_t, BLOCK_SIZE> block);
+
 // L-блок
 std::array<uint8_t, BLOCK_SIZE> L_func(std::array<uint8_t, BLOCK_SIZE> block);
+
+// инвертированниый R-блок
+std::array<uint8_t, BLOCK_SIZE> R_inv(std::array<uint8_t, BLOCK_SIZE> block);
 
 // инвертированниый L-блок
 std::array<uint8_t, BLOCK_SIZE> L_inv(std::array<uint8_t, BLOCK_SIZE> block);
@@ -144,29 +157,69 @@ void PrintBonus();
 
 void enableVirtualTerminal();
 
-void setRGBColor(int r, int g, int b);
-
-void resetColor();
-
-void clearScreen();
-
-void getRainbowColor(float phase, int& r, int& g, int& b);
-
 void printRainbowText();
+
+// шифрование одного блока
+std::vector<uint8_t> Encrypt(uint8_t key[BLOCK_SIZE * 2], std::vector<uint8_t> plaintext);
+
+// расшифрование одного блока
+std::vector<uint8_t> Decrypt(uint8_t key[BLOCK_SIZE * 2], std::vector<uint8_t> plaintext);
+
+// инверсия ключей для дешифрования
+void GetDecryptRoundKeys(uint8_t r_keys[10][BLOCK_SIZE], uint8_t(&r_keys_inv)[10][BLOCK_SIZE]);
 
 int main()
 {
     setlocale(LC_ALL, "");
+
+    //test_50MB();
+
+    //test_GOST();
     
-    uint8_t key[BLOCK_SIZE * 2] = { 0x17, 0x19, 0xca, 0xfe, 0x0c, 0x10, 0x03, 0x15, 0x2d, 0x19, 0x27, 0x13, 0x07, 0xab, 0x71, 0x67,
-                                    0x1f, 0xe9, 0xa7, 0x31, 0x87, 0x15, 0x78, 0x61, 0x65, 0x03, 0x01, 0xef, 0x4a, 0xec, 0x9f, 0xf3 };
+    system("pause");
+    return 0;
+}
 
-    // тестовый наглядный пример
-    //std::string input = "The hunter will softly and suddenly vanish away, and never be met with again.";
-    //std::vector<uint8_t> plaintext(input.begin(), input.end());
+void test_GOST() {
+    uint8_t key[BLOCK_SIZE * 2] = { 0x88,0x99,0xaa,0xbb,0xcc,0xdd,0xee,0xff,0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77,
+        0xfe,0xdc,0xba,0x98,0x76,0x54,0x32,0x10,0x01,0x23,0x45,0x67,0x89,0xab,0xcd,0xef };
 
+    std::vector<uint8_t> plaintext = { 0x11,0x22,0x33,0x44,0x55,0x66,0x77,0x00,0xff,0xee,0xdd,0xcc,0xbb,0xaa,0x99,0x88 };
+
+    // шифруем
+    auto ciphertext = Encrypt(key, plaintext);
+    auto dec_plaintext = Decrypt(key, ciphertext);
+
+    // выводим зашифрованный текст и расшифрованный
+    std::cout << "Plaintext: ";
+
+    size_t size = sizeof(plaintext) / sizeof(plaintext[0]);
+    std::cout << std::hex << std::setfill('0');
+    for (int i = 0; i < size; ++i) {
+        std::cout << std::setw(2) << static_cast<int>(plaintext[i]);
+    }
+
+    std::cout << std::endl << std::endl << "Ciphertext: ";
+
+    std::cout << std::hex << std::setfill('0');
+    for (int i = 0; i < size; ++i) {
+        std::cout << std::setw(2) << static_cast<int>(ciphertext[i]);
+    }
+    std::cout << std::endl << std::endl << "Decrypted plaintext: ";
+
+    std::cout << std::hex << std::setfill('0');
+    for (int i = 0; i < size; ++i) {
+        std::cout << std::setw(2) << static_cast<int>(plaintext[i]);
+    }
+    std::cout << std::endl << std::endl;
+}
+
+void test_50MB() {
     // данные из файла
     auto plaintext = ReadFile();
+
+    uint8_t key[BLOCK_SIZE * 2] = { 0x88,0x99,0xaa,0xbb,0xcc,0xdd,0xee,0xff,0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77,
+        0xfe,0xdc,0xba,0x98,0x76,0x54,0x32,0x10,0x01,0x23,0x45,0x67,0x89,0xab,0xcd,0xef };
 
     // шифруем
     auto ciphertext = CTR_Encrypt(0x1234567, key, plaintext);
@@ -178,20 +231,11 @@ int main()
     // расшифровываем
     auto decrypted = CTR_Decrypt(0x1234567, key, ciphertext);
     std::cout << "Расшифровано !" << std::endl;
-    
+
     // выводим скорость
     GetSpeed(plaintext.size());
 
-    // выводим зашифрованный текст и расшифрованный
-    /*std::string c_str(ciphertext.begin(), ciphertext.end());
-    std::string d_str(decrypted.begin(), decrypted.end());
-    std::cout << "Input: " << input << std::endl << std::endl
-        << "Encrypted: " << c_str << std::endl << std::endl
-        << "Decrypted: " << d_str << std::endl;*/
-
     PrintBonus();
-    system("pause");
-    return 0;
 }
 
 // Умножение в GF(2^8) с P(x)=x^8+x^7+x^6+x+1.
@@ -203,7 +247,7 @@ uint8_t GF2_multiply(uint8_t x, uint8_t y) {
             res ^= x;
         }
         // сдвигаем x и при необходимости нормируем по P(x)
-        if ((x & 0x00) != 0) {
+        if ((x & 0x80) != 0) {
             x = (x << 1) ^ 0xC3;
         }
         else {
@@ -216,33 +260,45 @@ uint8_t GF2_multiply(uint8_t x, uint8_t y) {
     return res;
 }
 
+// R-блок
+std::array<uint8_t, BLOCK_SIZE> R_func(std::array<uint8_t, BLOCK_SIZE> block) {
+    uint8_t acc = block[15];
+
+    for (int i = BLOCK_SIZE - 2; i >= 0; --i) {
+        block[i + 1] = block[i];
+        acc ^= GF2_multiply(block[i], L_vector[i]);
+    }
+    block[0] = acc;
+
+    return block;
+}
+
 // L-блок
 std::array<uint8_t, BLOCK_SIZE> L_func(std::array<uint8_t, BLOCK_SIZE> block) {
-    uint8_t x;
-
     for (int j = 0; j < BLOCK_SIZE; ++j) {
-        x = block[15];
-        for (int i = BLOCK_SIZE - 2; i >= 0; --i) {
-            block[i + 1] = block[i];
-            x ^= GF2_multiply(block[i], L_vector[i]);
-        }
-        block[0] = x;
+        block = R_func(block);
     }
+
+    return block;
+}
+
+// инвертированниый R-блок
+std::array<uint8_t, BLOCK_SIZE> R_inv(std::array<uint8_t, BLOCK_SIZE> block) {
+    uint8_t acc = block[0];
+
+    for (int i = 0; i < BLOCK_SIZE - 1; ++i) {
+        block[i] = block[i + 1];
+        acc ^= GF2_multiply(block[i], L_vector[i]);
+    }
+    block[15] = acc;
 
     return block;
 }
 
 // инвертированниый L-блок
 std::array<uint8_t, BLOCK_SIZE> L_inv(std::array<uint8_t, BLOCK_SIZE> block) {
-    uint8_t x;
-
     for (int j = 0; j < BLOCK_SIZE; ++j) {
-        x = block[15];
-        for (int i = 0; i < BLOCK_SIZE - 1; ++i) {
-            block[i] = block[i + 1];
-            x ^= GF2_multiply(block[i], L_vector[i]);
-        }
-        block[15] = x;
+        block = R_inv(block);
     }
 
     return block;
@@ -329,18 +385,21 @@ std::vector<uint8_t> CTR_Encrypt(uint64_t IV, uint8_t key[BLOCK_SIZE * 2], std::
             curr_block[i] = plaintext[k * BLOCK_SIZE + i];
         }
 
+        // шифруем
         encryptCounter(counter_block, curr_block, r_keys, L_S_table_precalc, result_block);
 
         for (int i = 0; i < BLOCK_SIZE; ++i) {
             ciphertext.push_back(result_block[i]);
         }
 
+        // считаем раундовую гамму
         ++IV;
         for (int k = 0; k < BLOCK_SIZE / 2; ++k) {
             counter_block[k] = static_cast<uint8_t>(IV >> (56 - k * 8));
             counter_block[k + 8] = counter_block[k];
         }
     }
+    // шифруем хвост
     if (tailLen > 0) {
         encrypt(counter_block, r_keys, L_S_table_precalc, last_block);
 
@@ -367,11 +426,14 @@ std::vector<uint8_t> CTR_Decrypt(uint64_t IV, uint8_t key[BLOCK_SIZE * 2], std::
 
     if (!IsInited) { Init(); }
 
+    // синтезируем раундовые ключи
     StretchKey(key, r_keys);
 
+    // считаем полные блоки и хвост
     int numOfFullBlocks = ciphertext.size() / 16;
     int tailLen = ciphertext.size() - numOfFullBlocks * 16;
 
+    // считаем раундовую гамму
     for (int k = 0; k < BLOCK_SIZE / 2; ++k) {
         counter_block[k] = static_cast<uint8_t>(IV >> (56 - k * 8));
         counter_block[k + 8] = counter_block[k];
@@ -383,19 +445,21 @@ std::vector<uint8_t> CTR_Decrypt(uint64_t IV, uint8_t key[BLOCK_SIZE * 2], std::
             curr_block[i] = ciphertext[k * BLOCK_SIZE + i];
         }
 
-        uint8_t result_block[BLOCK_SIZE];
+        // шифруем
         encryptCounter(counter_block, curr_block, r_keys, L_S_table_precalc, result_block);
 
         for (int i = 0; i < BLOCK_SIZE; ++i) {
             plaintext.push_back(result_block[i]);
         }
 
+        // считаем раундовую гамму
         ++IV;
         for (int k = 0; k < BLOCK_SIZE / 2; ++k) {
             counter_block[k] = static_cast<uint8_t>(IV >> (56 - k * 8));
             counter_block[k + 8] = counter_block[k];
         }
     }
+    // шифруем хвост
     if (tailLen > 0) {
         uint8_t last_block[BLOCK_SIZE];
         encrypt(counter_block, r_keys, L_S_table_precalc, last_block);
@@ -561,4 +625,81 @@ void printRainbowText() {
 
     std::wcout << L"\x1b[?25h"; // Показываем курсор
     std::wcout << L"\x1b[0m";    // Сброс цвета
+}
+
+// шифрование одного блока
+std::vector<uint8_t> Encrypt(uint8_t key[BLOCK_SIZE * 2], std::vector<uint8_t> plaintext) {
+    std::vector<uint8_t> ciphertext;
+    uint8_t result_block[BLOCK_SIZE];
+    uint8_t r_keys[10][BLOCK_SIZE];
+
+    // инициализируем шифр
+    if (!IsInited) { Init(); }
+
+    // синтезируем раундовые ключи
+    StretchKey(key, r_keys);
+    
+    uint8_t curr_block[BLOCK_SIZE];
+    for (int i = 0; i < BLOCK_SIZE; ++i) {
+        curr_block[i] = plaintext[i];
+    }
+
+    // шифруем
+    encrypt(curr_block, r_keys, L_S_table_precalc, result_block);
+
+    for (int i = 0; i < BLOCK_SIZE; ++i) {
+        ciphertext.push_back(result_block[i]);
+    }
+
+    return ciphertext;
+}
+
+// расшифрование одного блока
+std::vector<uint8_t> Decrypt(uint8_t key[BLOCK_SIZE * 2], std::vector<uint8_t> ciphertext) {
+    std::vector<uint8_t> plaintext;
+    uint8_t result_block[BLOCK_SIZE];
+    uint8_t r_keys[10][BLOCK_SIZE];
+    uint8_t r_keys_inv[10][BLOCK_SIZE];
+
+    if (!IsInited) { Init(); }
+
+    // синтезируем обратные раундовые ключи
+    StretchKey(key, r_keys);
+    GetDecryptRoundKeys(r_keys, r_keys_inv);
+
+    uint8_t curr_block[BLOCK_SIZE];
+    for (int i = 0; i < BLOCK_SIZE; ++i) {
+        curr_block[i] = ciphertext[i];
+    }
+
+    // расшифровываем
+    decrypt(curr_block, r_keys, L_table_precalc_inverse, S_L_table_precalc, Pi_table_inverse, result_block);
+
+    for (int i = 0; i < BLOCK_SIZE; ++i) {
+        plaintext.push_back(result_block[i]);
+    }
+
+    return plaintext;
+}
+
+// инверсия ключей для дешифрования
+void GetDecryptRoundKeys(uint8_t r_keys[10][BLOCK_SIZE], uint8_t (& r_keys_inv)[10][BLOCK_SIZE]) {
+
+    for (int k = 1; k < 10; ++k) {
+        std::array<uint8_t, BLOCK_SIZE> curr_keys;
+        std::array<uint8_t, BLOCK_SIZE> inverted_keys;
+
+        for (int i = 0; i < BLOCK_SIZE; ++i) {
+            curr_keys[i] = r_keys[k][i];
+        }
+
+        inverted_keys = L_inv(curr_keys);
+
+        for (int i = 0; i < BLOCK_SIZE; ++i) {
+            r_keys_inv[k][i] = inverted_keys[i];
+        }
+    }
+    for (int i = 0; i < BLOCK_SIZE; ++i) {
+        r_keys_inv[0][i] = r_keys[0][i];
+    }
 }
